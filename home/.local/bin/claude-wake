@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Voice control for Hyprland: "okay Claude" opens a new Claude session in a voice call (unless a call is already listening); window commands per ~/.config/claude-wake/keywords.
+Offline keyword spotting with PocketSphinx 5 from Nix (links in ~/.local/share/claude-wake); no audio leaves the machine.
+Port of the i3 version in github.com/mjm2000/i3-voice-setup."""
+import ctypes as C, json, os, subprocess, sys, threading, time
+
+DATA = os.path.expanduser("~/.local/share/claude-wake")
+LIB = f"{DATA}/ps-lib/lib/libpocketsphinx.so.5"
+MODEL = f"{DATA}/ps-1-data/share/pocketsphinx/model/en-us"
+KEYWORDS = os.path.expanduser("~/.config/claude-wake/keywords")
+WIN_CLASS = "claude-voice"
+SPEAKER_LEVEL = int(os.environ.get("CLAUDE_WAKE_SPEAKER_LEVEL", "400"))   # of 32767
+SPEAKER_HOLD = 1.5   # seconds after sound stops before commands are obeyed again
+RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+LOG = os.path.join(RUN, "claude-wake.log")
+PIDFILE = os.path.join(RUN, "claude-wake.pid")
+
+def log(m):
+    with open(LOG, "a") as f: f.write(time.strftime("%H:%M:%S ") + m + "\n")
+
+OPEN_ONLY = "--open" in sys.argv   # just open one session with a call (what "okay Claude" does), then exit
+
+# single instance: replace an older copy
+try:
+    if OPEN_ONLY: raise ValueError
+    old = int(open(PIDFILE).read())
+    if old != os.getpid() and b"claude-wake" in open(f"/proc/{old}/cmdline", "rb").read():
+        os.kill(old, 15)
+except (OSError, ValueError):
+    pass
+if not OPEN_ONLY: open(PIDFILE, "w").write(str(os.getpid()))
+
+ps = C.CDLL(LIB)
+ps.ps_config_init.restype = C.c_void_p; ps.ps_config_init.argtypes = [C.c_void_p]
+ps.ps_config_set_str.restype = C.c_void_p; ps.ps_config_set_str.argtypes = [C.c_void_p, C.c_char_p, C.c_char_p]
+ps.ps_init.restype = C.c_void_p; ps.ps_init.argtypes = [C.c_void_p]
+ps.ps_start_utt.argtypes = ps.ps_end_utt.argtypes = [C.c_void_p]
+ps.ps_process_raw.argtypes = [C.c_void_p, C.c_char_p, C.c_size_t, C.c_int, C.c_int]
+ps.ps_get_hyp.restype = C.c_char_p; ps.ps_get_hyp.argtypes = [C.c_void_p, C.POINTER(C.c_int32)]
+
+cfg = ps.ps_config_init(None)
+for k, v in (("hmm", f"{MODEL}/en-us"), ("dict", f"{MODEL}/cmudict-en-us.dict"),
+             ("kws", KEYWORDS), ("logfn", "/dev/null")):
+    ps.ps_config_set_str(cfg, k.encode(), v.encode())
+dec = ps.ps_init(cfg)
+if not dec:
+    log("decoder init failed"); sys.exit(1)
+
+def hypr(*args):
+    return subprocess.run(["hyprctl", *args], capture_output=True, text=True).stdout
+
+def dispatch(*args):
+    hypr("dispatch", *args)
+
+def clients():
+    return [c for c in json.loads(hypr("-j", "clients") or "[]") if c.get("mapped", True)]
+
+def active():
+    try: return json.loads(hypr("-j", "activewindow") or "{}")
+    except ValueError: return {}
+
+def ws_windows():
+    """Visible windows on the focused workspace, left to right (a tabbed group counts once)."""
+    ws = json.loads(hypr("-j", "activeworkspace"))["id"]
+    wins = [c for c in clients() if c["workspace"]["id"] == ws and not c.get("hidden")]
+    return sorted(wins, key=lambda c: (c["at"][0], c["at"][1]))
+
+def focus_nth(i):
+    wins = ws_windows()
+    if wins and -len(wins) <= i < len(wins):
+        dispatch("focuswindow", f'address:{wins[i]["address"]}')
+
+def close_window():
+    dispatch("killactive")   # only the focused window, Claude or not
+
+ACTIONS = {
+    "window far left":  lambda: focus_nth(0),
+    "window far right": lambda: focus_nth(-1),
+    "window left":      lambda: dispatch("movefocus", "l"),
+    "window right":     lambda: dispatch("movefocus", "r"),
+    "window one":       lambda: focus_nth(0),
+    "window two":       lambda: focus_nth(1),
+    "window three":     lambda: focus_nth(2),
+    "window four":      lambda: focus_nth(3),
+    "close window":     close_window,
+    "close the window": close_window,
+    "open window":      lambda: dispatch("exec", "alacritty"),
+    "open browser":     lambda: dispatch("exec", "brave"),
+    "full screen":      lambda: dispatch("fullscreen", "0"),
+}
+
+def calls():
+    """Number of voice calls running."""
+    return len(subprocess.run(["pgrep", "-f", "--", "--voice-call-helper"], capture_output=True).stdout.split())
+
+def start_call(pid, before):
+    """Type "/voice call" into the new session once Claude is up. (Passing it on the command line fails:
+    call mode is not available yet in the first moments after Claude starts.)
+    Claude sets the window title only once its prompt is up, so until then the title is the terminal's own.
+    In the home folder Claude first asks "Trust this folder?"; that is left for the user to answer."""
+    def window():
+        return next((c for c in clients() if c["pid"] == pid), None)
+    time.sleep(1.5); told = False
+    for _ in range(120):                      # wait up to ~2 minutes for Claude's prompt
+        win = window()
+        if not win:
+            log("new Claude window is gone, giving up"); return
+        if win["title"] != "Alacritty": break
+        if not told and time.time() - last_open > 8:
+            told = True; log("waiting for the new session (trust prompt?)")
+        time.sleep(1)
+    else:
+        log("new session never became ready, giving up"); return
+    for attempt in range(4):
+        time.sleep(3)
+        if calls() > before:
+            log("voice call started"); return
+        win = window()
+        if not win:
+            log("new Claude window is gone, giving up"); return
+        dispatch("focuswindow", f'address:{win["address"]}'); time.sleep(0.3)
+        subprocess.run(["wtype", "-d", "20", "/voice call"]); time.sleep(0.3)
+        subprocess.run(["wtype", "-k", "Return"])
+    time.sleep(3)
+    log("voice call started" if calls() > before else "voice call did not start")
+
+WORKDIR_FILE = os.path.expanduser("~/.config/claude-wake/workdir")   # optional: folder new sessions start in
+def workdir():
+    try:
+        d = os.path.expanduser(open(WORKDIR_FILE).read().strip())
+        if os.path.isdir(d): return d
+    except OSError:
+        pass
+    return os.path.expanduser("~")
+
+def open_session():
+    global last_open
+    last_open = time.time()
+    # NixOS: claude needs the steam-run FHS env. No --title: start_call watches the title Claude sets.
+    term = subprocess.Popen(["alacritty", "--class", WIN_CLASS, "--working-directory", workdir(),
+                             "-e", "steam-run", os.path.expanduser("~/.local/bin/claude")],
+                            start_new_session=True)
+    log("opened new Claude session")
+    t = threading.Thread(target=start_call, args=(term.pid, calls()), daemon=True)
+    t.start()
+    return t
+
+last_open = 0.0
+STARTUP_GRACE = 25   # seconds a just-opened session gets to start its call before another may open
+last_open = 0.0
+def wake():
+    """Open a new Claude session in a voice call, unless a call is already listening."""
+    global last_open
+    if calls():
+        log("ignored wake (a voice call is already listening)"); return
+    if time.time() - last_open < STARTUP_GRACE:
+        log("ignored wake (a new session is still starting)"); return
+    open_session()
+
+if OPEN_ONLY:
+    open_session().join(); sys.exit(0)
+
+last_loud = 0.0
+def watch_speakers():
+    """Track when sound last actually came out of the speakers (a stream being open is not enough:
+    a voice call keeps its stream running while silent)."""
+    global last_loud
+    import array
+    while True:
+        try:
+            mon = subprocess.Popen(["pw-record", "-P", "stream.capture.sink=true", "--rate", "16000",
+                                    "--channels", "1", "--format", "s16", "--raw", "-"],
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            while True:
+                buf = mon.stdout.read(3200)
+                if not buf: break
+                a = array.array("h", buf[:len(buf) // 2 * 2])
+                if a and max(max(a), -min(a)) > SPEAKER_LEVEL: last_loud = time.time()
+            mon.kill()
+        except Exception as e:
+            log(f"speaker monitor failed: {e}")
+        time.sleep(3)
+
+def speakers_busy():
+    """True if the speakers made sound in the last moments, so we don't obey our own speakers."""
+    return time.time() - last_loud < SPEAKER_HOLD
+
+threading.Thread(target=watch_speakers, daemon=True).start()
+log("listening for voice commands")
+while True:
+    rec = subprocess.Popen(["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16", "--raw", "-"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    ps.ps_start_utt(dec); last = 0
+    while True:
+        buf = rec.stdout.read(2048)
+        if not buf: break
+        ps.ps_process_raw(dec, buf, len(buf) // 2, 0, 0)
+        hyp = ps.ps_get_hyp(dec, None)
+        if hyp:
+            phrase = hyp.decode().strip()
+            ps.ps_end_utt(dec); ps.ps_start_utt(dec)
+            if time.time() - last > 1.5:
+                last = time.time()
+                busy = speakers_busy()
+                parts = phrase.split("  ")
+                if all(p.startswith("close") for p in parts): phrase = "close window"   # both close phrases fire together
+                if "  " in phrase:
+                    log(f"ignored {phrase!r} (several commands at once)"); continue
+                if busy:
+                    log(f"ignored {phrase!r} (speakers playing)"); continue
+                log(f"heard {phrase!r}")
+                try:
+                    (wake if phrase == "okay claude" else ACTIONS.get(phrase, lambda: None))()
+                except Exception as e:
+                    log(f"action failed: {e}")
+    ps.ps_end_utt(dec); rec.kill()
+    log("mic stream ended, retrying"); time.sleep(3)

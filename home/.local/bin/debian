@@ -1,0 +1,68 @@
+# VM disk path
+DISK="/home/jimmy/.local/bin/debian-3.qcow2"
+
+# SPICE port
+PORT=5931
+
+# Launch QEMU in background
+qemu-system-x86_64 \
+    -m 8G \
+    -cpu host \
+    -smp 4 \
+    -enable-kvm \
+    -hda "$DISK" \
+    -device virtio-vga \
+    -netdev user,id=net0,hostfwd=tcp::2222-:22 \
+    -device e1000,netdev=net0 \
+    -spice port=$PORT,disable-ticketing=on \
+    -device virtio-serial-pci \
+    -chardev spicevmc,id=spicechannel0,name=vdagent \
+    -device virtserialport,chardev=spicechannel0,name=com.redhat.spice.0 \
+    -daemonize
+
+# Wait until QEMU actually opens the SPICE port
+echo "Waiting for QEMU to open SPICE port $PORT..."
+while ! ss -ltn | grep -q ":$PORT"; do
+    sleep 0.5
+done
+
+# Launch remote viewer
+echo "QEMU is ready. Launching remote-viewer..."
+remote-viewer spice://127.0.0.1:$PORT
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

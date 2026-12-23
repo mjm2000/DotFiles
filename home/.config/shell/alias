@@ -1,0 +1,64 @@
+#!/bin/sh
+export DISPLAY=:0
+export EDITOR=nvim
+alias v=nvim
+alias a="sudo apt-get"
+alias rb="source ~/.bashrc"
+alias py=python
+alias ev="v ~/.config/nvim/init.vim"
+alias bt='cd ~/option_backtester_'
+alias evl="v /home/jimmy/.config/nvim/init.lua"
+alias p="sudo pacman"
+alias ea="v ~/.config/shell/alias"
+export WINEARCH=win64
+alias es="v ~/.zshrc"
+alias rs="source ~/.zshrc"
+alias sv="sudoedit"
+alias ewm="nvim ~/.config/hypr/hyprland.conf"
+alias ev="nvim ~/.config/nvim/init.lua"
+alias y=yay
+alias o="opam"
+alias vp="cd ~/projects/victoria_2_parser"
+alias t="sh run.sh"
+alias et="nvim run.sh"
+alias en="sudoedit /etc/nixos/configuration.nix"
+alias rn="sudo nixos-rebuild switch --upgrade"
+alias essh="$EDITOR ~/.ssh/config" 
+alias c="steam-run claude --permission-mode auto -c"
+alias er="nvim ~/.config/ranger/rc.conf"
+alias sr="sudo ranger"
+alias ns="nix-shell"
+alias sm="sudo mount"
+alias rg="rg -uu"
+function py() {
+    nix-shell --run "python $*"
+}
+
+
+function r() {
+      tempfile="$(mktemp -t tmp.XXXXXX)"
+ 
+          # run ranger and ask it to output the last path into the
+          # temp file
+          ranger --choosedir="$tempfile" "${@:-$(pwd)}"
+ 
+        # if the temp file exists read and the content of the temp
+        # file was not equal to the current path
+        test -f "$tempfile" &&
+      if [ "$(cat -- "$tempfile")" != "$(echo -n `pwd`)" ]; then
+      # change directory to the path in the temp file
+          cd -- "$(cat "$tempfile")"
+      fi
+ 
+      # its not super necessary to have this line for deleting
+      # the temp file since Linux should handle it on the next
+     # boot
+     rm -f -- "$tempfile"
+}
+
+export NVM_DIR="/home/jimmy/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"  # This loads nvm
+#export PATH=$PATH:~/.opam/default/bin
+# export OCAMLPATH=$OCAMLPATH:/home/jimmy/.opam/default/lib/re
+# API keys live in an untracked file (see README)
+[ -r ~/.config/shell/secrets ] && . ~/.config/shell/secrets

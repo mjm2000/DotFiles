@@ -1,0 +1,7 @@
+secrets
+*.pem
+*.bak
+*.bak-*
+__pycache__/
+packer_compiled.lua
+result

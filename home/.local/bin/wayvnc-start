@@ -1,0 +1,8 @@
+#!/bin/sh
+# Start wayvnc on the newest Wayland session, listening on the Tailscale address only.
+sock=$(ls -t "$XDG_RUNTIME_DIR" | grep -m1 -E '^wayland-[0-9]+$')
+[ -n "$sock" ] || { echo "no Wayland session yet"; exit 1; }
+ip=$(tailscale ip -4 | head -1)
+[ -n "$ip" ] || { echo "tailscale not up"; exit 1; }
+export WAYLAND_DISPLAY="$sock"
+exec "$HOME/.nix-profile/bin/wayvnc" -C "$HOME/.config/wayvnc/config" "$ip" 5900

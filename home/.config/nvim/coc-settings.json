@@ -1,0 +1,34 @@
+{
+    "suggest.enablePreselect": false,
+    "diagnostic.checkCurrentLine": true,
+    "suggest.noselect": true,
+    "inlayHint.display":false ,
+    //"languageserver": {
+    //    "ocaml-lsp": {
+    //    "command": "opam",
+    //    "args": ["config", "exec", "--", "ocamllsp"],
+    //    "filetypes": ["ocaml", "reason"]
+    //}
+    //},
+    "languageserver": {
+        "paradox": {
+            "command": "paradox-lsp",
+            "filetypes": ["paradoxscript"],
+            "rootPatterns": ["v2game.exe", "descriptor.mod"],
+            "initializationOptions": {
+                "debounce": 500,
+                "Victoria2": {
+                    "modDir": "/home/jimmy/.local/share/Steam/steamapps/common/Victoria 2/mod/NL_GFM",
+                    "gameDir": "/home/jimmy/.local/share/Steam/steamapps/common/Victoria 2",
+                    "modFile": "/home/jimmy/.local/share/Steam/steamapps/common/Victoria 2/mod/NL_GFM.mod"
+                },
+                "Eu4": {
+                    "modDir": ".",
+                    "gameDir": "~/.local/share/Steam/steamapps/common/Europa Universalis IV",
+                    "modFile": "~/.local/share/Paradox Interactive/Europa Universalis IV/mod/div.mod"
+                }
+            }
+        }
+    }
+}
+  

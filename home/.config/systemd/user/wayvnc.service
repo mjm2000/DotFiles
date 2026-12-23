@@ -1,0 +1,11 @@
+[Unit]
+Description=wayvnc VNC server (Tailscale only)
+
+[Service]
+Environment=PATH=/run/current-system/sw/bin:%h/.nix-profile/bin
+ExecStart=%h/.local/bin/wayvnc-start
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target

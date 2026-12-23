@@ -1,0 +1,10 @@
+[Unit]
+Description=Organize ~/Downloads into category folders
+
+[Service]
+Type=oneshot
+ExecStart=%h/bin/organize-downloads.sh
+Environment=HOME=%h
+
+[Install]
+WantedBy=default.target

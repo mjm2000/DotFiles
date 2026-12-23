@@ -1,0 +1,17 @@
+[user]
+	email = holtzmanjimmy@yahoo.com
+	name = Jimmy
+[init]
+	defaultBranch = main
+[pull]
+	rebase = false
+[push]
+	default = simple
+[core]
+	editor = nvim
+	autocrlf = input
+	ignorecase = false
+[color]
+	ui = auto
+[credential]
+	helper = store

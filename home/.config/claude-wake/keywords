@@ -1,0 +1,14 @@
+okay claude /1e-20/
+window far left /1e-25/
+window far right /1e-25/
+window left /1e-20/
+window right /1e-20/
+window one /1e-20/
+window two /1e-20/
+window three /1e-20/
+window four /1e-20/
+close window /1e-12/
+open window /1e-20/
+open browser /1e-20/
+full screen /1e-20/
+close the window /1e-15/

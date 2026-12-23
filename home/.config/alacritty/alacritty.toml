@@ -1,0 +1,15 @@
+# Alacritty Configuration
+# This ensures dynamic title updates work properly
+
+# Window configuration
+[window]
+# Allow terminal applications to change the window title
+dynamic_title = true
+
+# Initial window title
+title = "Alacritty"
+
+[[keyboard.bindings]]
+key = "Return"
+mods = "Shift"
+chars = "1b\r"
